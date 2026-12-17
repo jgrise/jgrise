@@ -2,15 +2,13 @@
 
 This note describes the engineering principles I use when thinking about financial and regulated platforms. It is not a production blueprint; it is a concise statement of architectural priorities and trade-offs.
 
-## 1. The ledger is a system of record, not a balance cache
+## 1. Durable accounting events must support operational truth
 
-Balances should be derived from durable accounting events rather than treated as the primary truth. For money movement, I prefer an append-oriented journal with explicit debit and credit entries and clear account boundaries.
+Durable accounting events must do more than preserve financial history. They must provide enough evidence to distinguish what was instructed, what was executed, what was acknowledged, and what remains unresolved.
 
-A useful invariant is simple:
+When a transaction crosses system boundaries, successful processing cannot always be inferred from a successful response—or a timeout. The architecture must preserve the distinction between financial intent, execution attempts, confirmed outcomes, and subsequent corrections.
 
-> Every accepted financial event must remain explainable after the fact.
-
-That means retaining enough information to reconstruct what happened, why it happened, and which business rule allowed it.
+**My architectural position:** A ledger's credibility is established not by how it records successful transactions, but by how reliably it supports investigation, reconciliation, and recovery when the surrounding systems disagree.
 
 ## 2. Idempotency is part of the domain model
 
