@@ -18,13 +18,13 @@ A retry after an uncertain provider response must not initiate a second transfer
 
 **My architectural position:** Define idempotency at the business-command boundary, retain the decision long enough to cover realistic retry and settlement windows, and reject conflicting reuse explicitly. A design that deduplicates HTTP calls but cannot resolve ambiguous execution has solved the smaller problem.
 
-## 3. Reconciliation should expose disagreement, not manufacture agreement
+## 3. Reconciliation must explain differences across banking systems
 
-Reconciliation is not a periodic exercise in forcing two totals to match. Differences can represent timing, missing events, duplicate execution, provider adjustments, or defects in our own model. Treating every difference as a balancing entry destroys precisely the evidence needed to understand it.
+In global banking, transaction records move between core banking platforms, payment gateways, correspondent institutions, clearing arrangements, and settlement systems. Those systems may record different stages of the same financial instruction at different times. An apparent discrepancy is not automatically an accounting error, and matching totals do not necessarily establish that every instruction was completed correctly.
 
-I favor reconciliation processes that preserve source records and compare states at defined boundaries: authorization, execution, clearing, and settlement, as applicable. Unmatched items should retain an owner, age, reason, and disposition; corrections should be traceable to the discrepancy they resolve.
+I favor reconciliation that identifies the specific boundary being compared—such as an internal account posting against a payment-processing record, a correspondent bank statement, a clearing confirmation, or a settlement account statement. The comparison must account for value dates, currencies, fees, returns, cut-off times, and pending or rejected transactions. Differences should remain visible with clear ownership, aging, and documented resolution rather than being obscured by unexplained adjustments.
 
-**My architectural position:** A credible reconciliation process measures both monetary exposure and unresolved uncertainty. The objective is to explain and resolve differences, not to make the dashboard green.
+**My architectural position:** Reconciliation is a means of establishing the state and provenance of financial obligations across institutions. Its purpose is to make exceptions explainable and recoverable—not simply to produce matching balances.
 
 ## 4. Audit evidence must survive changes to the application
 
