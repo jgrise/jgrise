@@ -10,123 +10,74 @@ When a transaction crosses system boundaries, successful processing cannot alway
 
 **My architectural position:** A ledger's credibility is established not by how it records successful transactions, but by how reliably it supports investigation, reconciliation, and recovery when the surrounding systems disagree.
 
-## 2. Idempotency is part of the domain model
+## 2. Idempotency should protect intent, not merely suppress duplicates
 
-Retries are normal in distributed systems. A payment or transfer API that treats duplicate requests as an edge case is not finished.
+An idempotency key is not proof that two requests represent the same financial instruction. The more consequential decision is how the system binds a key to a particular actor, operation, payload, and lifecycle.
 
-Financial commands should carry stable idempotency identifiers, and the platform should distinguish between:
+A retry after an uncertain provider response must not initiate a second transfer; equally, a changed instruction must not inherit the result of an earlier one simply because a client reused a key. A stored response is helpful, but the durable command state—and its relationship to downstream execution—is what determines recovery behavior.
 
-- a safe retry of the same command
-- a genuinely new financial instruction
-- a conflicting request reusing an identifier
+**My architectural position:** Define idempotency at the business-command boundary, retain the decision long enough to cover realistic retry and settlement windows, and reject conflicting reuse explicitly. A design that deduplicates HTTP calls but cannot resolve ambiguous execution has solved the smaller problem.
 
-The objective is not just API cleanliness. It is preventing accidental double execution.
+## 3. Reconciliation should expose disagreement, not manufacture agreement
 
-## 3. Reconciliation is a first-class workflow
+Reconciliation is not a periodic exercise in forcing two totals to match. Differences can represent timing, missing events, duplicate execution, provider adjustments, or defects in our own model. Treating every difference as a balancing entry destroys precisely the evidence needed to understand it.
 
-No distributed financial system should assume that every internal state transition will perfectly match every external provider.
+I favor reconciliation processes that preserve source records and compare states at defined boundaries: authorization, execution, clearing, and settlement, as applicable. Unmatched items should retain an owner, age, reason, and disposition; corrections should be traceable to the discrepancy they resolve.
 
-Reconciliation should be designed alongside the transaction flow, not added later as an operations script.
+**My architectural position:** A credible reconciliation process measures both monetary exposure and unresolved uncertainty. The objective is to explain and resolve differences, not to make the dashboard green.
 
-That includes:
+## 4. Audit evidence must survive changes to the application
 
-- internal ledger-to-ledger reconciliation
-- platform-to-provider reconciliation
-- settlement verification
-- exception queues
-- replay and recovery procedures
-- explicit ownership of unresolved differences
+Logging that an API endpoint was called is not the same as preserving the evidence of a business decision. As applications are rewritten, policies change, and operational logs expire, investigators still need to reconstruct the authority, inputs, decisions, and outcomes of consequential actions.
 
-## 4. Auditability should be structural
+That creates design choices around immutable business records, policy-version references, correlation identifiers, retention, access controls, and the protection of sensitive data. The answer is not to retain everything indefinitely; it is to identify which evidence must outlive the service that produced it.
 
-An audit trail is more useful when it emerges naturally from the architecture rather than from application logging alone.
+**My architectural position:** Define audit evidence as a durable domain requirement with explicit retention and access policies. If a decision can only be explained by searching ephemeral logs or asking the original engineer, the architecture has a dependency it has not acknowledged.
 
-Important state changes should capture:
+## 5. Authorization should follow the risk of the action
 
-- who or what initiated the change
-- when it occurred
-- the previous and resulting state
-- the policy or rule involved
-- correlation and transaction identifiers
-- external references where applicable
+A valid identity does not make an action appropriate. The difficult cases are rarely ordinary read permissions: they involve changing payment destinations, releasing held transactions, overriding controls, modifying entitlements, or operating under delegated authority.
 
-Operational logs can expire. Core business evidence often cannot.
+I prefer to model these actions with explicit policy decisions and contextual constraints, including scope, transaction value, approval state, and separation of duties where warranted. Additional approval and friction should be concentrated where the consequences justify them rather than imposed uniformly across the product.
 
-## 5. Authentication and authorization are different problems
+**My architectural position:** The authorization model should make high-consequence actions harder to misuse without turning routine operations into an approval bottleneck. Evaluate permissions at the decision boundary—not merely at the screen or route—and retain the reason a privileged action was allowed.
 
-Authentication establishes identity. Authorization decides whether that identity may perform a specific action on a specific resource.
+## 6. Compliance orchestration must make uncertainty actionable
 
-Financial platforms should model authorization explicitly and avoid relying on UI visibility as a security control.
+A screening result is not always a binary answer. External sources may be unavailable, identity attributes may be incomplete, rules may change, and potential matches may require human judgment. Collapsing these conditions into a single pass/fail value either hides risk or creates unnecessary operational paralysis.
 
-Particular attention belongs on:
+I favor a workflow that distinguishes confirmed outcomes from inconclusive checks and system failures. Each decision should reference the data, source version, rule, and authority used, while exceptions have defined ownership, deadlines, and permissible next actions. Human review should produce a recorded disposition, not simply erase a warning.
 
-- service-to-service identity
-- administrative elevation
-- privileged workflows
-- scoped API access
-- approval boundaries
-- separation of duties
+**My architectural position:** Design compliance as an evidence-producing decision process, not a collection of API calls. The platform should communicate what it knows, what it cannot establish, and which actions remain permitted under that uncertainty.
 
-## 6. Compliance orchestration should preserve evidence
+## 7. Event-driven boundaries need explicit consistency contracts
 
-Compliance checks are often implemented as yes/no gates. That is rarely sufficient.
+Publishing an event does not transfer responsibility for the business outcome. It creates a new failure boundary: consumers can be delayed, messages duplicated or reordered, and projections can disagree with the system of record.
 
-A useful compliance workflow also records:
+Before separating a workflow into asynchronous services, I want the team to identify which invariants must hold synchronously, which views may lag, and what happens while they do. Outbox patterns, idempotent consumers, retries, and dead-letter handling are tools; they do not substitute for an explicit consistency contract.
 
-- which checks were performed
-- which data was evaluated
-- which version of a rule or list was used
-- the outcome
-- the source of the outcome
-- whether a human override occurred
-- why that override was permitted
+**My architectural position:** Use asynchronous processing where decoupling is worth the additional state and recovery complexity. Every eventual-consistency boundary should state its tolerated delay, ownership of unresolved work, replay semantics, and reconciliation path.
 
-This makes the compliance decision reproducible rather than merely recorded.
+## 8. AI should reduce investigative effort without acquiring unearned authority
 
-## 7. Event-driven does not mean eventually correct by accident
+AI can help operators search evidence, classify exceptions, and summarize complex cases. Its value is greatest when it reduces the time required to reach a sound human or policy-governed decision—not when it obscures where that decision came from.
 
-Events are valuable for decoupling, but financial events need clear ownership, ordering assumptions, replay behavior, and duplicate handling.
+An AI-generated interpretation should remain distinguishable from a verified source record. Where outputs influence money movement, customer treatment, or compliance, the system should expose supporting evidence, uncertainty, and the point at which a deterministic rule or accountable reviewer accepts responsibility. Evaluating error rates and escalation behavior matters more than demonstrating a persuasive response.
 
-For every event, I want to know:
+**My architectural position:** Give AI responsibility for proposing and organizing, not silently authorizing irreversible financial actions. Expand autonomy only where controls, observability, evaluation, and rollback or remediation are proportionate to the consequence of error.
 
-1. Who owns the source of truth?
-2. Can the event be delivered more than once?
-3. Can events arrive out of order?
-4. What happens if a consumer is unavailable?
-5. Can the event safely be replayed?
-6. How is reconciliation performed if processing diverges?
+## 9. Design around ambiguous outcomes, not only known failures
 
-## 8. AI should assist controlled decisions, not obscure them
+A failed request is often recoverable. An unknown outcome is harder: a provider may commit a transfer and time out before responding, or a transaction may be recorded locally while its notification never reaches another system.
 
-AI can be useful in financial operations for classification, search, anomaly triage, summarization, and operator support.
+I prefer failure analysis that begins with those uncertain boundaries. For each important command, define how to distinguish a known failure, a confirmed success, and an unresolved outcome; when it is safe to retry; and when the system must query, reconcile, or escalate instead. Compensating actions should be business-correct and independently recorded, not assumed to reverse history.
 
-Where a decision has financial, legal, or compliance consequences, the architecture should preserve clear control boundaries and explainability.
+**My architectural position:** Recovery is a product capability, not merely an infrastructure feature. A system is not resilient because it retries aggressively; it is resilient when it can recover without inventing certainty or creating a second financial consequence.
 
-My preferred pattern is:
+## 10. Modernization should retire uncertainty before retiring software
 
-**AI proposes → deterministic controls evaluate → human or policy approves where required → system records the evidence.**
+The greatest risk in replacing an established platform is often not code conversion. It is losing the undocumented decisions embedded in operational habits, exception handling, and interfaces that no longer have clear owners.
 
-## 9. Failure modes belong in the design
+I favor extracting those behaviors into explicit contracts and testable examples before replacement. Parallel operation, scoped migrations, reconciliation between old and new outputs, and planned rollback points can reveal disagreements without making customers the test harness. Not every historic behavior deserves preservation; each should be classified as an invariant, a negotiable process, or a defect to retire.
 
-Architecture documents often describe only the successful transaction path.
-
-The more useful questions are:
-
-- What if the provider times out after accepting the payment?
-- What if we persist the command but fail before publishing the event?
-- What if the event is delivered twice?
-- What if settlement differs from authorization?
-- What if a compliance provider is unavailable?
-- What if reconciliation detects a discrepancy three days later?
-
-Design quality is often most visible in these answers.
-
-## 10. Modernization must preserve domain knowledge
-
-Older platforms are rarely valuable because of their technology stack. They are valuable because they encode business rules accumulated over years.
-
-A modernization effort should identify those rules explicitly before replacing the implementation.
-
-The goal is not to reproduce old software with newer syntax.
-
-The goal is to preserve the valuable domain knowledge while improving security, operability, testability, data access, and the ability to change.
+**My architectural position:** Measure modernization by reduced operational risk and increased ability to change, not by the percentage of legacy code removed. The migration is complete when the new system can explain and support the business decisions the old one carried—not just reproduce its screens.
