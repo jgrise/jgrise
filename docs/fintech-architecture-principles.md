@@ -16,7 +16,7 @@ An idempotency key is not proof that two requests represent the same financial i
 
 A retry after an uncertain provider response must not initiate a second transfer; equally, a changed instruction must not inherit the result of an earlier one simply because a client reused a key. A stored response is helpful, but the durable command state—and its relationship to downstream execution—is what determines recovery behavior.
 
-**My architectural position:** Define idempotency at the business-command boundary, retain the decision long enough to cover realistic retry and settlement windows, and reject conflicting reuse explicitly. A design that deduplicates HTTP calls but cannot resolve ambiguous execution has solved the smaller problem.
+**My architectural position:** Define idempotency at the business-command boundary, retain the decision long enough to cover realistic retry and settlement windows, and reject conflicting reuse explicitly. Any design that deduplicates HTTP calls but cannot resolve ambiguous execution has only solved the smaller problem.
 
 ## 3. Reconciliation must explain differences across banking systems
 
